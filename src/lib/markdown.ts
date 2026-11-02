@@ -35,17 +35,29 @@ function replacement(node: Nodes, parent: Parents): Nodes | undefined {
 
 const text = (value: string): PhrasingContent => ({ type: "text", value });
 
+/** `md` as a code block: nothing inside is parsed, so nothing in it can link or load. */
+function asCode(md: string) {
+  const longest = (md.match(/`+/g) ?? []).reduce((n, run) => Math.max(n, run.length), 0);
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}\n${md}\n${fence}`;
+}
+
 /**
  * Markdown other people wrote, made safe for a Detail view. It's parsed and written back out, so Raycast
  * only ever sees plain, canonical Markdown whose every link went through `safeUrl`. Images become links
  * (Raycast would fetch them as soon as the card opens), and raw HTML shows as text.
  */
 export function safeMarkdown(md: string) {
-  const tree = fromMarkdown(md, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
-  visit(tree, (node, index, parent) => {
-    if (!parent || index === undefined) return;
-    const next = replacement(node, parent);
-    if (next) (parent.children as Nodes[])[index] = next;
-  });
-  return toMarkdown(tree, { extensions: [gfmToMarkdown()], bullet: "-", rule: "-" });
+  try {
+    const tree = fromMarkdown(md, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+    visit(tree, (node, index, parent) => {
+      if (!parent || index === undefined) return;
+      const next = replacement(node, parent);
+      if (next) (parent.children as Nodes[])[index] = next;
+    });
+    return toMarkdown(tree, { extensions: [gfmToMarkdown()], bullet: "-", rule: "-" });
+  } catch {
+    // Thousands of nested ">" or "*" (well within Hackban's length limits) overflow the stack.
+    return asCode(md);
+  }
 }
