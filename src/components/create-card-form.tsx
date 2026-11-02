@@ -1,6 +1,5 @@
 import { Action, ActionPanel, Clipboard, Form, Icon, open, showToast, Toast, useNavigation } from "@raycast/api";
 import { FormValidation, showFailureToast, useCachedPromise, useForm, useLocalStorage } from "@raycast/utils";
-import { useEffect } from "react";
 
 import type { Account } from "../lib/accounts";
 import { api, fetchBoard, gather, userId } from "../lib/hackban";
@@ -39,14 +38,19 @@ export function CreateCardForm({
     data.flatMap((w) => w.boards.map((b) => ({ account, workspace: w, board: b, key: boardKey(account, b.id) }))),
   );
 
-  const { handleSubmit, itemProps, values, setValue, reset, focus } = useForm<Values>({
+  const { handleSubmit, itemProps, values, reset, focus } = useForm<Values>({
     initialValues: {
       board: fixed ? boardKey(fixed.account, fixed.boardId) : "",
       listId: fixed?.listId ?? "",
       position: "bottom",
       assign: true,
     },
-    validation: { board: FormValidation.Required, listId: FormValidation.Required, title: FormValidation.Required },
+    // Opened from a board there's no Board field to fill in.
+    validation: {
+      ...(fixed ? {} : { board: FormValidation.Required }),
+      listId: FormValidation.Required,
+      title: FormValidation.Required,
+    },
     async onSubmit(v) {
       const account = fixed?.account ?? choices.find((c) => c.key === v.board)?.account;
       if (!account) return false;
@@ -79,27 +83,19 @@ export function CreateCardForm({
     },
   });
 
-  // Fill in the last board used here, or else the first one.
-  const firstBoard = choices[0]?.key;
-  useEffect(() => {
-    if (fixed || values.board || loadingLast || !choices.length) return;
-    const known = choices.some((c) => c.key === lastBoard);
-    setValue("board", (known && lastBoard) || firstBoard || "");
-  }, [fixed, values.board, loadingLast, lastBoard, choices.length, firstBoard]);
-
-  const picked = choices.find((c) => c.key === values.board);
+  // The dropdowns always show one of their own items (Raycast warns otherwise): the board picked here,
+  // else the last one used, else the first; and the list picked, else the board's first list.
+  const picked =
+    choices.find((c) => c.key === values.board) ??
+    (loadingLast ? undefined : (choices.find((c) => c.key === lastBoard) ?? choices[0]));
   const account = fixed?.account ?? picked?.account;
   const boardId = fixed?.boardId ?? picked?.board.id ?? "";
   // Only runs once there's an account (see `execute`).
   const { data: board, isLoading: loadingBoard } = useCachedPromise(fetchBoard, [account as Account, boardId], {
     execute: !!account && !!boardId,
   });
-
-  // Point the list at the first list of a newly picked board.
-  useEffect(() => {
-    if (!board || board.id !== boardId || board.lists.some((l) => l.id === values.listId)) return;
-    setValue("listId", board.lists[0]?.id ?? "");
-  }, [board, boardId, values.listId]);
+  const lists = board?.id === boardId ? board.lists : [];
+  const listId = lists.some((l) => l.id === values.listId) ? values.listId : (lists[0]?.id ?? "");
 
   const many = (all?.accounts.length ?? 0) > 1;
   const missing = [...(all?.signedOut ?? []), ...(all?.errors.map((e) => e.account) ?? [])];
@@ -123,11 +119,15 @@ export function CreateCardForm({
         <Form.Dropdown
           title="Board"
           {...itemProps.board}
+          value={picked?.key ?? ""}
           onChange={(key) => {
             itemProps.board.onChange?.(key);
             if (key) setLastBoard(key);
           }}
         >
+          {!picked && (
+            <Form.Dropdown.Item title={loadingWorkspaces || loadingLast ? "Loading…" : "No boards"} value="" />
+          )}
           {(all?.results ?? []).flatMap(({ account, data }) =>
             data.map((w) => (
               <Form.Dropdown.Section
@@ -152,8 +152,12 @@ export function CreateCardForm({
           text={`Boards from ${missing.map((a) => a.label).join(", ")} aren't here: sign in again under Manage Accounts (⌘⇧A).`}
         />
       )}
-      <Form.Dropdown title="List" {...itemProps.listId}>
-        {board?.id === boardId && board.lists.map((l) => <Form.Dropdown.Item key={l.id} title={l.name} value={l.id} />)}
+      <Form.Dropdown title="List" {...itemProps.listId} value={listId}>
+        {lists.length ? (
+          lists.map((l) => <Form.Dropdown.Item key={l.id} title={l.name} value={l.id} />)
+        ) : (
+          <Form.Dropdown.Item title={loadingBoard || !board ? "Loading…" : "No lists"} value="" />
+        )}
       </Form.Dropdown>
       <Form.Separator />
       <Form.TextField title="Title" placeholder="What needs doing?" autoFocus {...itemProps.title} />
