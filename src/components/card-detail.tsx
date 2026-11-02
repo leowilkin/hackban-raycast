@@ -2,7 +2,8 @@ import { Action, ActionPanel, Alert, confirmAlert, Detail, Icon, Keyboard, useNa
 import { useCachedPromise } from "@raycast/utils";
 
 import { type Account, accountColor } from "../lib/accounts";
-import { cardIcon, formatDate, labelColor, safeMarkdown } from "../lib/format";
+import { cardIcon, formatDate, labelColor } from "../lib/format";
+import { safeMarkdown } from "../lib/markdown";
 import { api, type Card, fetchCard, userId } from "../lib/hackban";
 import { ManageAccountsAction } from "./accounts";
 import { MoveCardSubmenu, RefreshAction, ToggleCompleteAction, withToast } from "./actions";

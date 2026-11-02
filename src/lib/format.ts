@@ -74,23 +74,6 @@ export function labelColor(color: string | null | undefined) {
   return color ? LABEL_HEX[color.split("_")[0]] : undefined;
 }
 
-// Whitespace and "<" are excluded too, so the match can't stop short of the address itself.
-const SAFE_TARGET = String.raw`(?![\s<]|https?:\/\/|mailto:)`;
-
-/**
- * Markdown other people wrote, made safe for a Detail view. Images become plain links, since Raycast
- * fetches them as soon as the card opens. Links only go to http(s) or mailto, as DOMPurify allows on
- * Hackban's web app; any other target turns into a fragment, so clicking it opens nothing.
- */
-export function safeMarkdown(md: string) {
-  return md
-    .replace(/!\[/g, "[")
-    .replace(/<img\b/gi, "&lt;img")
-    .replace(new RegExp(String.raw`(\]\(\s*<?)${SAFE_TARGET}`, "gi"), "$1#")
-    .replace(new RegExp(String.raw`^(\s{0,3}\[[^\]\n]+\]:\s*<?)${SAFE_TARGET}`, "gim"), "$1#")
-    .replace(new RegExp(String.raw`<${SAFE_TARGET}([a-z][a-z0-9+.-]*:)`, "gi"), "&lt;$1");
-}
-
 /** Card lists only get each label's name, or its color when it has no name: show those as a colored dot. */
 export function labelAccessories(labels: string[] | undefined): List.Item.Accessory[] {
   return (labels ?? []).slice(0, 3).map((l) => {
