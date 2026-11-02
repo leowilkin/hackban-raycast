@@ -2,7 +2,7 @@ import { Action, ActionPanel, Alert, confirmAlert, Detail, Icon, Keyboard, useNa
 import { useCachedPromise } from "@raycast/utils";
 
 import { type Account, accountColor } from "../lib/accounts";
-import { cardIcon, formatDate, labelColor } from "../lib/format";
+import { cardIcon, formatDate, labelColor, safeMarkdown } from "../lib/format";
 import { api, type Card, fetchCard, userId } from "../lib/hackban";
 import { ManageAccountsAction } from "./accounts";
 import { MoveCardSubmenu, RefreshAction, ToggleCompleteAction, withToast } from "./actions";
@@ -23,7 +23,8 @@ function cardMarkdown(c: Card) {
       c.comments.map((m) => `**${m.author ?? "Someone"}** · ${formatDate(m.at)}\n\n${m.text}`).join("\n\n---\n\n"),
     );
   }
-  return parts.join("\n\n");
+  // Everything here but the headings comes from people on the board.
+  return safeMarkdown(parts.join("\n\n"));
 }
 
 export function CardDetail({ account, cardId, onChange }: { account: Account; cardId: string; onChange?: () => void }) {
@@ -39,6 +40,8 @@ export function CardDetail({ account, cardId, onChange }: { account: Account; ca
 
   const joined = !!me && !!card?.members.some((m) => m.id === me);
   const items = card?.checklists.flatMap((cl) => cl.items.map((i) => ({ ...i, checklist: cl.name }))) ?? [];
+  // Hackban only stores http(s) links and its own uploads, but don't open anything else if one slips through.
+  const attachments = card?.attachments.filter((a) => /^https?:\/\//i.test(a.url)) ?? [];
 
   return (
     <Detail
@@ -85,8 +88,8 @@ export function CardDetail({ account, cardId, onChange }: { account: Account; ca
             {card.blocking?.map((b) => (
               <Detail.Metadata.Label key={b.id} title="Blocking" text={b.title} icon={Icon.Hourglass} />
             ))}
-            {card.attachments.length > 0 && <Detail.Metadata.Separator />}
-            {card.attachments.map((a, i) => (
+            {attachments.length > 0 && <Detail.Metadata.Separator />}
+            {attachments.map((a, i) => (
               <Detail.Metadata.Link key={i} title={i === 0 ? "Attachments" : ""} text={a.name} target={a.url} />
             ))}
           </Detail.Metadata>
